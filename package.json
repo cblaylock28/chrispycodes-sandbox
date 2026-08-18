@@ -1,0 +1,27 @@
+{
+  "name": "chrispycodes-sandbox",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Polyglot microservices monorepo for observability testing with New Relic APM and Browser RUM",
+  "scripts": {
+    "dev": "concurrently -k -p "[{name}]" -n "FRONTEND,AUTH,CHECKOUT" -c "cyan.bold,green.bold,yellow.bold" "npm run dev:frontend" "npm run dev:auth" "npm run dev:checkout"",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:auth": "npm --prefix services/auth-service run dev",
+    "dev:checkout": "npm --prefix services/checkout-service run dev",
+    "build": "npm run build:frontend && npm run build:auth",
+    "build:frontend": "npm --prefix frontend run build",
+    "build:auth": "npm --prefix services/auth-service run build",
+    "install:all": "npm install && npm --prefix frontend install && npm --prefix services/auth-service install",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "docker:build": "docker compose build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "workspaces": [
+    "frontend",
+    "services/auth-service"
+  ]
+}

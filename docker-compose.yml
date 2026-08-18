@@ -1,0 +1,154 @@
+
+services:
+  # ============================================================================
+  # PostgreSQL Database
+  # ============================================================================
+  postgres:
+    image: postgres:16-alpine
+    container_name: chrispycodes-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sandbox_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sandbox_secret_pass}
+      POSTGRES_DB: ${POSTGRES_DB:-sandbox_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - chrispycodes-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sandbox_user} -d ${POSTGRES_DB:-sandbox_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================================
+  # Redis Cache & Session Store
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: chrispycodes-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - chrispycodes-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ============================================================================
+  # Node.js Auth Service (Express + Apollo GraphQL + New Relic APM)
+  # ============================================================================
+  auth-service:
+    build:
+      context: ./services/auth-service
+      dockerfile: Dockerfile
+    container_name: chrispycodes-auth-service
+    restart: unless-stopped
+    environment:
+      PORT: ${AUTH_SERVICE_PORT:-3001}
+      NODE_ENV: ${NODE_ENV:-development}
+      JWT_SECRET: ${JWT_SECRET:-super_secret_jwt_signing_key_for_chrispycodes_sandbox_32char}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY:-}
+      NEW_RELIC_APP_NAME: "chrispycodes-auth-service"
+      NEW_RELIC_DISTRIBUTED_TRACING_ENABLED: ${NEW_RELIC_DISTRIBUTED_TRACING_ENABLED:-true}
+      NEW_RELIC_LOG_LEVEL: ${NEW_RELIC_LOG_LEVEL:-info}
+    ports:
+      - "${AUTH_SERVICE_PORT:-3001}:3001"
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - chrispycodes-net
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3001/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # ============================================================================
+  # Python Checkout Service (FastAPI + New Relic APM)
+  # ============================================================================
+  checkout-service:
+    build:
+      context: ./services/checkout-service
+      dockerfile: Dockerfile
+    container_name: chrispycodes-checkout-service
+    restart: unless-stopped
+    environment:
+      PORT: ${CHECKOUT_SERVICE_PORT:-8001}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sandbox_user}:${POSTGRES_PASSWORD:-sandbox_secret_pass}@postgres:5432/${POSTGRES_DB:-sandbox_db}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      NEW_RELIC_CONFIG_FILE: newrelic.ini
+      NEW_RELIC_ENVIRONMENT: production
+      NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_LICENSE_KEY:-}
+      NEW_RELIC_APP_NAME: "chrispycodes-checkout-service"
+      NEW_RELIC_DISTRIBUTED_TRACING_ENABLED: ${NEW_RELIC_DISTRIBUTED_TRACING_ENABLED:-true}
+    ports:
+      - "${CHECKOUT_SERVICE_PORT:-8001}:8001"
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - chrispycodes-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # ============================================================================
+  # Frontend UI (Next.js App Router + New Relic Browser Agent)
+  # ============================================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: chrispycodes-frontend
+    restart: unless-stopped
+    environment:
+      PORT: ${FRONTEND_PORT:-3000}
+      NEXT_PUBLIC_AUTH_SERVICE_URL: http://localhost:3001
+      NEXT_PUBLIC_CHECKOUT_SERVICE_URL: http://localhost:8001
+      NEXT_PUBLIC_APP_NAME: "chrispycodes-sandbox"
+      NEXT_PUBLIC_ENVIRONMENT: ${ENVIRONMENT:-development}
+      NEXT_PUBLIC_NEW_RELIC_ACCOUNT_ID: ${NEW_RELIC_ACCOUNT_ID:-}
+      NEXT_PUBLIC_NEW_RELIC_TRUST_KEY: ${NEW_RELIC_TRUST_KEY:-}
+      NEXT_PUBLIC_NEW_RELIC_AGENT_ID: ${NEW_RELIC_AGENT_ID:-}
+      NEXT_PUBLIC_NEW_RELIC_APPLICATION_ID: ${NEW_RELIC_APPLICATION_ID:-}
+      NEXT_PUBLIC_NEW_RELIC_LICENSE_KEY: ${NEW_RELIC_BROWSER_LICENSE_KEY:-}
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      - auth-service
+      - checkout-service
+    networks:
+      - chrispycodes-net
+
+# ==============================================================================
+# Volumes & Networks
+# ==============================================================================
+volumes:
+  postgres_data:
+    name: chrispycodes-postgres-data
+  redis_data:
+    name: chrispycodes-redis-data
+
+networks:
+  chrispycodes-net:
+    name: chrispycodes-net
+    driver: bridge

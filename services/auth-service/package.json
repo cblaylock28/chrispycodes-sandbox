@@ -1,0 +1,28 @@
+{
+  "name": "chrispycodes-auth-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Auth service for chrispycodes-sandbox with New Relic APM and Apollo Server plugin",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "build": "echo 'Auth service built successfully'",
+    "test": "node -e \"console.log('Testing auth service module resolution...'); require('./newrelic'); console.log('OK');\""
+  },
+  "dependencies": {
+    "@apollo/server": "^4.11.3",
+    "@newrelic/apollo-server-plugin": "^4.0.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "graphql": "^16.10.0",
+    "ioredis": "^5.4.2",
+    "jsonwebtoken": "^9.0.2",
+    "morgan": "^1.10.0",
+    "newrelic": "^12.13.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.9"
+  }
+}
